@@ -1,0 +1,171 @@
+<!-- 
+  PANEL DE CONTROL - VERSIÓN FINAL PARA WORDPRESS
+  - Corregido: Se elimina la configuración de Firebase "quemada" y se usa la del entorno para evitar el error "projectId".
+  - Se mantiene el tema claro, diseño robusto y notificaciones no invasivas.
+-->
+
+<div id="maho-control-panel-container" class="bg-gray-100 text-gray-800 p-4 md:p-8">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        #maho-control-panel-container { font-family: 'Inter', sans-serif; }
+        #maho-control-panel-container .toggle-checkbox:checked { right: 0; border-color: #48bb78; }
+        #maho-control-panel-container .toggle-checkbox:checked + .toggle-label { background-color: #48bb78; }
+        #maho-control-panel-container .toast {
+            visibility: hidden; position: fixed; bottom: 30px; left: 50%; transform: translateX(-50%);
+            background-color: #333; color: #fff; text-align: center; border-radius: 8px;
+            padding: 16px; z-index: 1000; transition: visibility 0s, opacity 0.5s linear; opacity: 0;
+        }
+        #maho-control-panel-container .toast.show { visibility: visible; opacity: 1; }
+    </style>
+
+    <div class="container mx-auto">
+        <header class="text-center mb-8">
+            <h1 class="text-4xl font-bold text-gray-900">Panel de Control Centralizado</h1>
+            <p class="text-lg text-gray-600">Los cambios se reflejarán en todas las pantallas conectadas.</p>
+        </header>
+
+        <main class="bg-white rounded-lg shadow-xl p-6 md:p-8 max-w-3xl mx-auto flex flex-col gap-8">
+            <div>
+                <h2 class="text-2xl font-bold text-blue-600 mb-4 border-b border-gray-200 pb-2">Gestión de Videos</h2>
+                <label for="video-urls-input" class="block mb-2 text-sm font-medium text-gray-600">Lista de Videos (URLs, una por línea):</label>
+                <textarea id="video-urls-input" rows="8" class="bg-white border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block w-full p-2.5"></textarea>
+                <div class="flex gap-4 mt-4">
+                    <button id="save-playlist-btn" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded-lg">Guardar Lista de Videos</button>
+                </div>
+                <div class="bg-gray-50 p-4 rounded-lg mt-4 border border-gray-200">
+                    <div class="flex items-center justify-between">
+                        <label for="shuffle-toggle" class="text-gray-700 font-medium">Modo de Reproducción Aleatoria</label>
+                        <div class="relative inline-block w-10 mr-2 align-middle select-none">
+                            <input type="checkbox" name="shuffle-toggle" id="shuffle-toggle" class="toggle-checkbox absolute block w-6 h-6 rounded-full bg-white border-4 appearance-none cursor-pointer"/>
+                            <label for="shuffle-toggle" class="toggle-label block overflow-hidden h-6 rounded-full bg-gray-300 cursor-pointer"></label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div>
+                <h2 class="text-2xl font-bold text-teal-500 mb-4 border-b border-gray-200 pb-2">Gestión de Galería de Fotos</h2>
+                <label for="photo-urls-input" class="block mb-2 text-sm font-medium text-gray-600">URLs de Imágenes (una por línea):</label>
+                <textarea id="photo-urls-input" rows="8" class="bg-white border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-teal-500 focus:border-teal-500 block w-full p-2.5"></textarea>
+                <div class="flex gap-4 mt-4">
+                    <button id="save-photo-playlist-btn" class="w-full bg-teal-600 hover:bg-teal-700 text-white font-bold py-2 px-4 rounded-lg">Guardar Galería</button>
+                </div>
+            </div>
+
+            <div>
+                <h2 class="text-2xl font-bold text-purple-500 mb-4 border-b border-gray-200 pb-2">Gestión de Ventana Web</h2>
+                <label for="web-url-input" class="block mb-2 text-sm font-medium text-gray-600">URL de la Página a Mostrar</label>
+                <input type="url" id="web-url-input" class="bg-white border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-purple-500 focus:border-purple-500 block w-full p-2.5">
+                <button id="update-web-btn" class="mt-4 w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-2 px-4 rounded-lg">Actualizar Ventana Web</button>
+            </div>
+            
+            <div>
+                <h2 class="text-2xl font-bold text-blue-600 mb-4 border-b border-gray-200 pb-2">Gestión de Barra de Noticias</h2>
+                <label for="ticker-input" class="block mb-2 text-sm font-medium text-gray-600">Mensaje Deslizante</label>
+                <textarea id="ticker-input" rows="4" class="bg-white border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-blue-500 focus:border-blue-500 block w-full p-2.5"></textarea>
+                <button id="update-ticker-btn" class="mt-4 w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg">Actualizar Noticia</button>
+            </div>
+        </main>
+    </div>
+    <div id="toast-notification" class="toast">Mensaje</div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // --- PASO 1: PEGA TU CONFIGURACIÓN DE FIREBASE AQUÍ ---
+        const firebaseConfig = {
+            apiKey: "Aqui_va_tu_api_key",
+            authDomain: "Aqui_va_tu_auth_domain",
+            projectId: "Aqui_va_tu_project_id",
+            storageBucket: "Aqui_va_tu_storage_bucket",
+            messagingSenderId: "Aqui_va_tu_messaging_sender_id",
+            appId: "Aqui_va_tu_app_id"
+        };
+        // ---------------------------------------------------------
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const auth = getAuth(app);
+
+        const configDocRef = doc(db, "config", "main");
+
+        const videoUrlsInput = document.getElementById('video-urls-input');
+        const savePlaylistBtn = document.getElementById('save-playlist-btn');
+        const shuffleToggle = document.getElementById('shuffle-toggle');
+        const photoUrlsInput = document.getElementById('photo-urls-input');
+        const savePhotoPlaylistBtn = document.getElementById('save-photo-playlist-btn');
+        const webUrlInput = document.getElementById('web-url-input');
+        const updateWebBtn = document.getElementById('update-web-btn');
+        const tickerInput = document.getElementById('ticker-input');
+        const updateTickerBtn = document.getElementById('update-ticker-btn');
+        const toast = document.getElementById('toast-notification');
+
+        function showToast(message) {
+            toast.textContent = message;
+            toast.classList.add('show');
+            setTimeout(() => { toast.classList.remove('show'); }, 3000);
+        }
+
+        async function loadInitialData() {
+            try {
+                const docSnap = await getDoc(configDocRef);
+                if (docSnap.exists()) {
+                    const data = docSnap.data();
+                    videoUrlsInput.value = data.videoPlaylist?.map(v => v.src).join('\n') || '';
+                    photoUrlsInput.value = data.photoPlaylist?.map(p => p.src).join('\n') || '';
+                    webUrlInput.value = data.webUrl || '';
+                    tickerInput.value = data.tickerText || '';
+                    shuffleToggle.checked = data.shuffleModeEnabled || false;
+                } else {
+                    console.log("No configuration document found. A new one will be created on save.");
+                }
+            } catch (error) {
+                console.error("Error loading configuration: ", error);
+            }
+        }
+
+        async function saveData(dataObject) {
+            try {
+                await setDoc(configDocRef, dataObject, { merge: true });
+                showToast("Configuración guardada con éxito.");
+            } catch (error) {
+                console.error("Error saving data: ", error);
+            }
+        }
+		
+        savePlaylistBtn.addEventListener('click', () => {
+            const urls = videoUrlsInput.value.split('\n').map(url => url.trim()).filter(url => url);
+            saveData({ videoPlaylist: urls.map(url => ({ src: url })) });
+        });
+
+        savePhotoPlaylistBtn.addEventListener('click', () => {
+            const urls = photoUrlsInput.value.split('\n').map(url => url.trim()).filter(url => url);
+            saveData({ photoPlaylist: urls.map(url => ({ src: url })) });
+        });
+
+        updateWebBtn.addEventListener('click', () => {
+            saveData({ webUrl: webUrlInput.value });
+        });
+
+        updateTickerBtn.addEventListener('click', () => {
+            saveData({ tickerText: tickerInput.value });
+        });
+
+        shuffleToggle.addEventListener('change', () => {
+            saveData({ shuffleModeEnabled: shuffleToggle.checked });
+        });
+
+        (async () => {
+            try {
+                await signInAnonymously(auth);
+                console.log("Authenticated anonymously.");
+                await loadInitialData();
+            } catch (error) {
+                console.error("Authentication or data loading failed:", error);
+            }
+        })();
+    </script>
+</div>
